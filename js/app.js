@@ -40,6 +40,29 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const toast = msg => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
+  /* ---------- seeded shuffle: host and player phones compute the same deal from seed + game number ---------- */
+  function rng(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+    let a = h >>> 0;
+    return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  }
+  function dealCards(total, seed, no, bury) {
+    const r = rng(seed + ':' + no);
+    const pool = total.slice();
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    let sober = null, buried = null;
+    if (pool.some(k => RR.parse(k).role.id === 'drunk')) { const i = pool.findIndex(k => RR.parse(k).role.id !== 'drunk'); sober = pool.splice(i, 1)[0]; }
+    if (bury) {
+      const ids0 = pool.map(k => RR.parse(k).role.id);
+      const ok = pool.map((k, i) => i).filter(i => { const id = RR.parse(pool[i]).role.id;
+        return !(id === 'president' && !ids0.includes('daughter')) && !(id === 'bomber' && !ids0.includes('martyr')); });
+      buried = pool.splice(ok[Math.floor(r() * ok.length)], 1)[0];
+    }
+    return { cards: pool, sober, buried };
+  }
+  const EMO = ['🍎', '🚀', '🐙', '🌵', '🎸', '🦊', '🍕', '⚓', '🌙', '🐝', '🎈', '🧊'];
+  const checkCode = (seed, no) => { const r = rng('code' + seed + ':' + no); return [0, 1, 2].map(() => EMO[Math.floor(r() * EMO.length)]).join(''); };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const minWord = m => t('minW')[m] || m + ' min';
   const hostWord = h => h === 1 ? t('oneHostage') : t('nHostages', { n: t('numW')[h] || h });
@@ -109,7 +132,7 @@
   function cardLink(i) {
     const key = game.cards[i];
     const uniq = [...new Set(game.deck.map(codeOf))];
-    const o = { k: codeOf(key), n: game.n, d: uniq, b: game.bury ? 1 : 0, f: game.five ? 1 : 0, g: game.id, l: I.lang };
+    const o = { v: 2, s: game.seed, i, no: game.no, D: game.deck.map(codeOf), k: codeOf(key), n: game.n, d: uniq, b: game.bury ? 1 : 0, f: game.five ? 1 : 0, g: game.id, l: I.lang };
     if (setup.useNames && game.names[i]) o.nm = game.names[i];
     return location.origin + location.pathname + '#c=' + b64(o);
   }
@@ -331,26 +354,20 @@
   }
 
   /* ---------- deal ---------- */
-  function startDeal() {
-    const total = deckNow();
-    let pool = shuffle(total);
-    let sober = null, buried = null;
-    if (pool.some(k => RR.parse(k).role.id === 'drunk')) {
-      const i = pool.findIndex(k => RR.parse(k).role.id !== 'drunk');
-      sober = pool.splice(i, 1)[0];
-    }
-    if (setup.bury) {
-      const ids0 = pool.map(k => RR.parse(k).role.id);
-      const ok = pool.map((k, i) => i).filter(i => { const id = RR.parse(pool[i]).role.id;
-        return !(id === 'president' && !ids0.includes('daughter')) && !(id === 'bomber' && !ids0.includes('martyr')); });
-      buried = pool.splice(ok[Math.floor(Math.random() * ok.length)], 1)[0];
-    }
+  function startDeal(keep) {
+    const total = keep ? game.deck : deckNow();
+    const seed = keep ? game.seed : Math.random().toString(36).slice(2, 10);
+    const no = keep ? game.no + 1 : 1;
+    const d = dealCards(total, seed, no, setup.bury && !keep ? true : (keep ? game.bury : false));
+    const prev = keep ? game : null;
     game = {
-      id: Math.random().toString(36).slice(2, 7), n: setup.n, five: setup.five && setup.n > 10, bury: setup.bury,
-      deck: total, cards: pool, sober, buried, names: setup.useNames ? setup.names.slice(0, setup.n) : [],
-      done: Array(setup.n).fill(false), how: Array(setup.n).fill(null), cur: null, view: 'deal',
-      round: 0, phase: 'ready', endAt: null, pausedLeft: null, said: {}, rooms: null, result: null, lastSay: ''
+      id: Math.random().toString(36).slice(2, 7), seed, no, n: prev ? prev.n : setup.n, five: prev ? prev.five : (setup.five && setup.n > 10), bury: prev ? prev.bury : setup.bury,
+      deck: total, cards: d.cards, sober: d.sober, buried: d.buried, names: prev ? prev.names : (setup.useNames ? setup.names.slice(0, setup.n) : []),
+      // phones that scanned a v2 link follow along by themselves – they count as done
+      how: prev ? prev.how.map(h => h === 'qr' ? 'qr' : null) : Array(setup.n).fill(null),
+      cur: null, view: 'deal', round: 0, phase: 'ready', endAt: null, pausedLeft: null, said: {}, rooms: null, result: null, lastSay: ''
     };
+    game.done = game.how.map(h => h === 'qr');
     saveGame(); view = 'deal'; render();
   }
   function vDeal() {
@@ -358,6 +375,7 @@
     if (g.cur !== null) return vDealOne();
     return `<div class="screen">
       <div class="topbar"><button class="btn sm ghost" data-act="home">⌂</button><b>${t('dealTitle')}</b><span class="muted">${doneN}/${g.n}</span></div>
+      ${g.seed ? `<div class="gamebar"><b>${I.lang === 'en' ? 'Game' : 'Spiel'} ${g.no}</b><span class="code">${checkCode(g.seed, g.no)}</span>${g.no > 1 ? `<small>${I.lang === 'en' ? 'Scanned phones: tap "Next game" – the code must match.' : 'Gescannte Handys: „Nächstes Spiel“ tippen – der Code muss gleich sein.'}</small>` : ''}</div>` : ''}
       <p class="small muted center">${setup.useNames ? t('tapName') : t('tapCard')} ${t('thenChoose')}</p>
       <div class="tiles">${g.cards.map((_, i) => `<button class="tile ${g.done[i] ? 'done' : ''}" data-act="pick" data-i="${i}">${g.done[i] ? '✅' : '🂠'}<span>${esc(playerName(i))}</span><small>${g.done[i] ? (g.how[i] === 'qr' ? t('scanned') : t('seenSt')) : t('free')}</small></button>`).join('')}</div>
       <button class="btn primary huge" data-act="toRooms">${doneN < g.n ? t('openLeft', { n: g.n - doneN }) : t('toRooms')}</button>
@@ -400,12 +418,18 @@
   function vCard() {
     const o = unb64(location.hash.slice(3));
     if (!o || !fromCode(o.k)) return `<div class="screen center"><div class="bigemo">🤷</div><p>${t('badLink')}</p><a class="btn" href="./">${t('openApp')}</a></div>`;
-    const p = fromCode(o.k);
+    let p = fromCode(o.k), no = o.no || 1;
+    if (o.v === 2 && o.s && o.D) {
+      no = store.get('rb.cg.' + o.s, o.no || 1);
+      const total = o.D.map(fromCode).map(x => x.key);
+      p = RR.parse(dealCards(total, o.s, no, !!o.b).cards[o.i]);
+    }
     const deck = (o.d || []).map(fromCode).filter(Boolean).map(x => x.key);
     const rounds = RR.rounds(o.n, !!o.f);
     const open = ui.coverOpen;
     return `<div class="screen">
       <div class="row between">${logo(true)}${langBtn()}</div>
+      ${o.v === 2 ? `<div class="gamebar"><button class="btn sm" data-act="cg" data-d="-1" ${no <= 1 ? 'disabled' : ''}>◀</button><b>${I.lang === 'en' ? 'Game' : 'Spiel'} ${no}</b><span class="code">${checkCode(o.s, no)}</span><button class="btn sm primary" data-act="cg" data-d="1">${I.lang === 'en' ? 'Next game ▶' : 'Nächstes Spiel ▶'}</button></div>` : ''}
       <div class="tapwrap ${open && !ui.anim ? 'show' : ''}" data-act="cover">
         <div class="flip"><div class="front"><div class="cover">🂠<span>${t('tapToSee')}<br><small>${t('noPeek')}</small></span></div></div>
         <div class="back">${open ? cardHtml(p, o.nm) : ''}</div></div>
@@ -630,6 +654,11 @@
       applyLang(l); render();
     },
     showCard() { ui.overlay = 'card'; render(); },
+    cg(el) {
+      const o = unb64(location.hash.slice(3)); if (!o || !o.s) return;
+      const cur = store.get('rb.cg.' + o.s, o.no || 1), nx = Math.max(1, cur + +el.dataset.d);
+      store.set('rb.cg.' + o.s, nx); ui.coverOpen = false; ui.overlay = null; render(); scrollTo(0, 0);
+    },
     showColor() { ui.overlay = 'color'; render(); },
     closeOverlay() { ui.overlay = null; render(); },
     sp(el) {
@@ -639,7 +668,7 @@
     },
     deal() {
       if (game && game.view && game.view !== 'home' && !game.result && !confirmBox) { confirmBox = true; toast(t('confirmNew')); setTimeout(() => { confirmBox = false; }, 3000); return; }
-      confirmBox = false; HA.restore(); startDeal();
+      confirmBox = false; HA.restore(); startDeal(false);
     },
     pick(el) { game.cur = +el.dataset.i; ui.sheet = null; ui.hold = false; saveGame(); render(); },
     sheet(el) { ui.sheet = el.dataset.s; render(); if (ui.sheet === 'qr') drawQr(cardLink(game.cur)); },
@@ -669,7 +698,7 @@
     },
     ans(el) { game.ans = game.ans || {}; game.ans[el.dataset.k] = el.dataset.v === '1'; saveGame(); render(); },
     same(el) { decide(el.dataset.v === '1'); },
-    again() { HA.restore(); const keep = game.names; startDeal(); game.names = keep; saveGame(); render(); },
+    again() { HA.restore(); if (game.seed) startDeal(true); else startDeal(); },
     newSetup() { HA.restore(); game = null; store.set('rb.game', null); view = 'home'; render(); },
     cover() {
       if (!ui.coverOpen) {   // render the card face first (it is not in the page while hidden), then flip
