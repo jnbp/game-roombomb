@@ -204,9 +204,23 @@
     const team = r.sides ? side : r.team;
     return { key, role: r, team, side: side || null };
   }
-  const TEAM_NAME = { blue: 'Blau', red: 'Rot', grey: 'Grau', green: 'Grün', purple: '????' };
+  /* ---------- language ---------- */
+  let LANG = 'de';
+  const EN = () => global.RB_ROLES_EN || {};
+  const isEn = () => LANG === 'en' && global.RB_ROLES_EN;
+  const setLang = l => { LANG = l === 'en' ? 'en' : 'de'; };
+  const TEAM_NAMES = { de: { blue: 'Blau', red: 'Rot', grey: 'Grau', green: 'Grün', purple: '????' },
+                       en: { blue: 'Blue', red: 'Red', grey: 'Grey', green: 'Green', purple: '????' } };
+  const TEAM_NAME = new Proxy({}, { get: (_, t) => TEAM_NAMES[LANG][t] });
   const TEAM_EMO = { blue: '🔵', red: '🔴', grey: '⚪', green: '🟢', purple: '🟣' };
-  const goalOf = p => p.role.goal || TEAM_GOAL[p.team] || '';
+  const nameOf = r => (isEn() && EN()[r.id]) ? EN()[r.id][0] : r.name;
+  const howOf = r => (isEn() && EN()[r.id]) ? EN()[r.id][2] : r.how;
+  const teamGoal = t => isEn() ? EN().TEAM_GOAL[t] : TEAM_GOAL[t];
+  const goalOf = p => { if (isEn() && EN()[p.role.id]) return EN()[p.role.id][1] || teamGoal(p.team) || ''; return p.role.goal || TEAM_GOAL[p.team] || ''; };
+  const catName = c => isEn() ? EN().CATS[c.id] : c.name;
+  const presetText = p => isEn() ? { name: EN().PRESETS[p.id][0], desc: EN().PRESETS[p.id][1] } : { name: p.name, desc: p.desc };
+  /** Colour a card shows when only the team is revealed (the Spy shows the other team). */
+  const shownColor = p => p.role.id === 'spy' ? (p.team === 'blue' ? 'red' : 'blue') : p.team;
 
   /* ---------- Presets: specials; filled up with team cards automatically ---------- */
   const PRESETS = [
@@ -245,37 +259,40 @@
     return deck;
   }
 
-  /** Round plan by player count: [[minutes, hostages], ...] */
+  /** Round plan by player count: [[minutes, hostages], ...]
+      3 rounds = rulebook table; 5 rounds (11+ only) = leader card. */
   function rounds(n, five) {
-    const t = n <= 10 ? [1, 1, 1] : n <= 13 ? [2, 1, 1] : n <= 17 ? [3, 2, 1] : n <= 21 ? [4, 3, 1] : [5, 4, 3];
-    const full = n <= 10 ? [1, 1, 1, 1, 1] : n <= 13 ? [2, 2, 2, 1, 1] : n <= 17 ? [3, 3, 2, 2, 1] : n <= 21 ? [4, 4, 3, 2, 1] : [5, 4, 3, 2, 1];
-    if (five && n > 10) return [5, 4, 3, 2, 1].map((m, i) => [m, full[i]]);
-    return [3, 2, 1].map((m, i) => [m, t[i]]);
+    if (five && n > 10) {
+      const h = n <= 13 ? [2, 2, 1, 1, 1] : n <= 17 ? [3, 2, 2, 1, 1] : n <= 21 ? [4, 3, 2, 1, 1] : [5, 4, 3, 2, 1];
+      return [5, 4, 3, 2, 1].map((m, i) => [m, h[i]]);
+    }
+    const h = n <= 10 ? [1, 1, 1] : n <= 21 ? [2, 1, 1] : [3, 2, 1];
+    return [3, 2, 1].map((m, i) => [m, h[i]]);
   }
 
   /** Warnings for a deck. */
   function check(deck, n, bury) {
-    const w = [];
+    const w = [], en = isEn(), N = r => nameOf(r);
     const ids = deck.map(k => parse(k).role.id);
     const has = id => ids.includes(id);
-    if (!has('president')) w.push('Der Präsident fehlt.');
-    if (!has('bomber')) w.push('Der Bomber fehlt.');
+    if (!has('president')) w.push(en ? 'The President is missing.' : 'Der Präsident fehlt.');
+    if (!has('bomber')) w.push(en ? 'The Bomber is missing.' : 'Der Bomber fehlt.');
     const need = n + (bury ? 1 : 0) + (has('drunk') ? 1 : 0);
-    if (deck.length !== need) w.push(`Es sind ${deck.length} Karten, gebraucht werden ${need}.`);
+    if (deck.length !== need) w.push(en ? `${deck.length} cards, ${need} needed.` : `Es sind ${deck.length} Karten, gebraucht werden ${need}.`);
     const seen = new Set();
     deck.forEach(k => {
       const r = parse(k).role;
       if (seen.has(r.id)) return; seen.add(r.id);
-      if (r.minPlayers && n < r.minPlayers) w.push(`${r.name} funktioniert erst ab ${r.minPlayers} Leuten (Farbe zeigen).`);
-      (r.pairs || []).forEach(p => { if (!has(p)) w.push(`${r.name} wird normalerweise mit ${byId[p].name} gespielt.`); });
-      if (r.bury && !bury) w.push(`${r.name} ist ein Ersatz und lohnt sich nur mit „Karte vergraben“.`);
-      if (r.needsBury && !bury) w.push(`${r.name} braucht „Karte vergraben“.`);
+      if (r.minPlayers && n < r.minPlayers) w.push(en ? `${N(r)} only works from ${r.minPlayers} players (colour share).` : `${N(r)} funktioniert erst ab ${r.minPlayers} Leuten (Farbe zeigen).`);
+      (r.pairs || []).forEach(p => { if (!has(p)) w.push(en ? `${N(r)} is usually played with ${N(byId[p])}.` : `${N(r)} wird normalerweise mit ${N(byId[p])} gespielt.`); });
+      if (r.bury && !bury) w.push(en ? `${N(r)} is a backup and only makes sense with "bury a card".` : `${N(r)} ist ein Ersatz und lohnt sich nur mit „Karte vergraben“.`);
+      if (r.needsBury && !bury) w.push(en ? `${N(r)} needs "bury a card".` : `${N(r)} braucht „Karte vergraben“.`);
     });
-    if (has('zombie') && (has('invincible') || has('medic'))) w.push('Zombie verträgt sich nicht mit Unverwundbar oder Sanitäter.');
+    if (has('zombie') && (has('invincible') || has('medic'))) w.push(en ? 'Zombie does not work with Invincible or Medic.' : 'Zombie verträgt sich nicht mit Unverwundbar oder Sanitäter.');
     const b = deck.filter(k => parse(k).team === 'blue').length, r = deck.filter(k => parse(k).team === 'red').length;
-    if (Math.abs(b - r) > 1) w.push(`Teams ungleich: ${b} Blau, ${r} Rot.`);
+    if (Math.abs(b - r) > 1) w.push(en ? `Uneven teams: ${b} Blue, ${r} Red.` : `Teams ungleich: ${b} Blau, ${r} Rot.`);
     return [...new Set(w)];
   }
 
-  global.RB_ROLES = { R, CATS, byId, byCode, keyOf, parse, TEAM_NAME, TEAM_EMO, TEAM_GOAL, goalOf, PRESETS, fill, rounds, check };
+  global.RB_ROLES = { R, CATS, byId, byCode, keyOf, parse, TEAM_NAME, TEAM_EMO, TEAM_GOAL, goalOf, nameOf, howOf, catName, presetText, shownColor, setLang, PRESETS, fill, rounds, check };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
