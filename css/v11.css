@@ -1,0 +1,9 @@
+/* language button, overlay, team-only card, mini rounds */
+.lang { flex: none; }
+.overlay { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; animation: in .2s; color: var(--muted); }
+.ov-card { width: min(86vw, 380px); aspect-ratio: 5/7; }
+.only-color { justify-content: center; } .only-color .rc-icon { margin: auto 0 10px; font-size: 110px; } .only-color .rc-name { font-size: 34px; margin-bottom: auto; }
+.rounds.mini { margin-top: 10px; } .rounds.mini > div { padding: 6px; } .rounds.mini span { font-size: 16px; }
+.logo { flex: 1; min-width: 0; } .lt { white-space: nowrap; font-size: clamp(22px, 7vw, 30px); }
+.ov-card { flex: none; } .overlay p { margin: 0; }
+.holdhow { display: none; margin-top: 10px; font-size: 14px; } .holdwrap.show .holdhow { display: block; }
