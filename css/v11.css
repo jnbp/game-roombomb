@@ -9,3 +9,4 @@
 .holdhow { display: none; margin-top: 10px; font-size: 14px; } .holdwrap.show .holdhow { display: block; }
 .saybar { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; } .saybar .announce { flex: 1; margin: 0; cursor: pointer; text-align: left; font-size: 15px; } .saybar .btn { flex: none; }
 .gamebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; justify-content: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 8px 0 12px; } .gamebar b { font-size: 18px; } .gamebar .code { font-size: 26px; letter-spacing: 4px; } .gamebar small { flex-basis: 100%; text-align: center; color: var(--muted); }
+.bet-chosen { font-size: 20px; } .bet-chosen small { font-size: 13px; color: var(--muted); }
