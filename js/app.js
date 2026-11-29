@@ -438,6 +438,7 @@
       <div class="panel"><h3>🎴 ${t('yourRole')}</h3>
         ${open ? `<p>${esc(RR.howOf(p.role))}</p><p><b>${t('goal')}:</b> ${esc(RR.goalOf(p))}</p>` : `<p class="muted">${t('revealFirst')}</p>`}
       </div>
+      ${open && p.role.id === 'gambler' ? gamblerBox(o, no) : ''}
       <div class="panel"><h3>${t('showTitle')}</h3>
         <div class="row gap"><button class="btn" data-act="showCard">${t('showCard')}</button>${o.n >= 11 ? `<button class="btn" data-act="showColor">${t('showColor')}</button>` : ''}</div>
         ${o.n >= 11 ? '' : `<p class="small muted">${t('colorOnly11')}</p>`}
@@ -449,8 +450,27 @@
       <details class="panel"><summary><h3>${t('allRules')}</h3></summary>${rulesBlock(o.n, !!o.f, deck)}</details>
       <details class="panel"><summary><h3>${t('rolesIn', { n: deck.length })}</h3></summary>${deck.map(k => roleRow(RR.parse(k))).join('')}</details>
       <p class="foot">${t('keepOpen')}</p>
-      ${ui.overlay ? `<div class="overlay" data-act="closeOverlay"><div class="ov-card">${ui.overlay === 'color' ? colorHtml(p) : cardHtml(p, o.nm)}</div><p>${t('tapClose')}</p></div>` : ''}
+      ${ui.overlay ? `<div class="overlay" data-act="closeOverlay"><div class="ov-card">${ui.overlay === 'color' ? colorHtml(p) : ui.overlay === 'bet' ? betHtml(o, no) : cardHtml(p, o.nm)}</div><p>${t('tapClose')}</p></div>` : ''}
     </div>`;
+  }
+
+  /* ---------- Gambler: pick a team at the start, locked, shown at the end ---------- */
+  const betKey = (o, no) => 'rb.bet.' + (o.s || o.g) + ':' + no;
+  const BET = { blue: ['🔵', 'blueTeam'], red: ['🔴', 'redTeam'], none: ['🤷', null] };
+  const betLabel = b => b === 'none' ? (I.lang === 'en' ? 'Nobody wins' : 'Keiner gewinnt') : t(BET[b][1]);
+  function gamblerBox(o, no) {
+    const b = store.get(betKey(o, no), null), en = I.lang === 'en';
+    return `<div class="panel"><h3>🎲 ${en ? 'Your pick' : 'Dein Tipp'}</h3>
+      ${b ? `<p class="bet-chosen">${BET[b][0]} <b>${betLabel(b)}</b> <small>🔒 ${en ? 'locked' : 'gesperrt'}</small></p>
+        <button class="btn block" data-act="showBet">📣 ${en ? 'Show my pick' : 'Tipp allen zeigen'}</button>`
+      : `<p class="small muted">${en ? 'Choose now, at the start. You cannot change it afterwards.' : 'Wähle jetzt, zu Beginn. Danach kannst du ihn nicht mehr ändern.'}</p>
+        <div class="row gap"><button class="btn blue" data-act="bet" data-b="blue">🔵 ${t('blue')}</button><button class="btn red" data-act="bet" data-b="red">🔴 ${t('red')}</button><button class="btn" data-act="bet" data-b="none">🤷 ${en ? 'Nobody' : 'Keiner'}</button></div>`}
+    </div>`;
+  }
+  function betHtml(o, no) {
+    const b = store.get(betKey(o, no), 'none'), c = b === 'none' ? 'grey' : b;
+    return `<div class="rcard ${teamCls(c)} only-color"><div class="rc-top"><span>🎲 ${I.lang === 'en' ? 'Gambler\'s pick' : 'Tipp des Zockers'}</span></div>
+      <div class="rc-icon">${BET[b][0]}</div><div class="rc-name">${betLabel(b)}</div></div>`;
   }
 
   /* ---------- rooms ---------- */
@@ -660,6 +680,14 @@
       store.set('rb.cg.' + o.s, nx); ui.coverOpen = false; ui.overlay = null; render(); scrollTo(0, 0);
     },
     showColor() { ui.overlay = 'color'; render(); },
+    bet(el) {
+      const o = unb64(location.hash.slice(3)); if (!o) return;
+      const no = o.s ? store.get('rb.cg.' + o.s, o.no || 1) : 1, k = betKey(o, no);
+      if (store.get(k, null)) return;
+      if (!ui.betConfirm || ui.betConfirm !== el.dataset.b) { ui.betConfirm = el.dataset.b; toast(I.lang === 'en' ? 'Tap again to lock this pick.' : 'Nochmal tippen, um den Tipp festzulegen.'); return; }
+      store.set(k, el.dataset.b); ui.betConfirm = null; render();
+    },
+    showBet() { ui.overlay = 'bet'; render(); },
     closeOverlay() { ui.overlay = null; render(); },
     sp(el) {
       const k = el.dataset.k, d = +el.dataset.d;
@@ -691,7 +719,7 @@
     repeat() { ui.sheet = null; if (game.lastSay) announce(game.lastSay); render(); },
     instant(el) { ui.sheet = null; finish(el.dataset.w === 'red' ? 'red' : 'blue'); },
     toEnd() { ui.sheet = null; game.phase = 'done'; game.view = 'end'; game.endStep = 0; saveGame(); view = 'end'; render(); },
-    sayPause(el) { const r = RR.byId[el.dataset.id]; announce({ privateeye: t('aPE'), gambler: t('aGA'), sniper: t('aSN') }[r.id] || RN(r)); },
+    sayPause(el) { const r = RR.byId[el.dataset.id]; announce({ privateeye: t('aPE'), gambler: I.lang === 'en' ? 'Gambler: show everyone your pick now.' : 'Zocker: Zeig jetzt allen deinen Tipp.', sniper: t('aSN') }[r.id] || RN(r)); },
     reveal() {
       announce(t('aReveal')); beep(500, 150); setTimeout(() => beep(500, 150), 900); setTimeout(() => beep(1000, 400), 1800);
       HA.mood('reveal'); game.endStep = 1; saveGame(); setTimeout(render, 600);
