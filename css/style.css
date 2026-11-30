@@ -224,6 +224,7 @@ input[type=range] { width: 100%; accent-color: var(--light); }
 .gb-mid { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; min-width: 0; } .gamebar .gb-mid .code { font-size: 20px; }
 .row.gap > .btn { white-space: nowrap; padding-left: 8px; padding-right: 8px; } .row.gap > .btn.huge { white-space: normal; font-size: 17px; line-height: 1.2; }
 details.panel > summary, .rrow summary, .erow summary { min-height: 44px; }
+.tokbox { margin: 10px 0 4px; } .tokbox summary { cursor: pointer; color: var(--soft); min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 .bet-chosen { font-size: 20px; } .bet-chosen small { font-size: 14px; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

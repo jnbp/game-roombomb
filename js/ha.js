@@ -1,7 +1,7 @@
 /* ==========================================================================
    Room Bomb – HOME ASSISTANT (optional)
-   Same login as Werwolf Manager: straight from the browser, regular HA login,
-   no token copying. Per room: lights + speakers. Announcements go through
+   Same login as Werwolf Manager: straight from the browser, regular HA login.
+   Alternative: URL + long-lived access token (stored on this device only). Per room: lights + speakers. Announcements go through
    tts.speak to the room speakers; light moods follow the game phase.
    Requirement: Home Assistant reachable via HTTPS.
    ========================================================================== */
@@ -11,6 +11,7 @@
   const LIB = 'https://cdn.jsdelivr.net/npm/home-assistant-js-websocket@9.7.1/dist/haws.umd.js';
   const TOKENS = 'rb.haTokens';
   const SCENE = 'roombomb_restore';
+  const LLT = 'rb.haLLT';   // optional long-lived access token { url, token }
 
   const MOODS = {
     play:    { kelvin: 4000, pct: 90 },
@@ -75,19 +76,28 @@
     emit('entities');
   }
 
-  async function connect(url) {
+  /** url + regular HA login, or url + long-lived access token (token given). */
+  async function connect(url, token) {
     state.status = 'connecting'; state.error = null; emit('status');
     const fromLogin = location.search.includes('auth_callback');
     try {
       await loadLib();
       const H = global.HAWS;
-      const opts = { saveTokens, loadTokens };
-      if (url) opts.hassUrl = url.trim().replace(/\/+$/, '');
-      const auth = await H.getAuth(opts);
-      if (fromLogin) history.replaceState(null, '', location.pathname + location.hash);
+      const base = url ? url.trim().replace(/\/+$/, '') : '';
+      let auth;
+      if (token) {
+        if (!base) throw new Error('url');
+        auth = H.createLongLivedTokenAuth(base, token.trim());
+      } else {
+        const opts = { saveTokens, loadTokens };
+        if (base) opts.hassUrl = base;
+        auth = await H.getAuth(opts);
+        if (fromLogin) history.replaceState(null, '', location.pathname + location.hash);
+      }
       state.url = auth.data.hassUrl;
       state.conn = await H.createConnection({ auth });
       await loadRegistry();
+      if (token) { try { localStorage.setItem(LLT, JSON.stringify({ url: base, token: token.trim() })); } catch (e) { /* ignore */ } }
       H.subscribeEntities(state.conn, onEntities);
       state.conn.addEventListener('disconnected', () => { state.status = 'error'; state.error = 'disconnected'; emit('status'); });
       state.conn.addEventListener('ready', () => { state.status = 'on'; state.error = null; emit('status'); });
@@ -95,18 +105,19 @@
       emit('status');
     } catch (e) {
       const code = e && (e.code !== undefined ? e.code : e.message);
-      state.status = (url || fromLogin) ? 'error' : 'off';
+      state.status = (url || token || fromLogin) ? 'error' : 'off';
       state.error = String(code);
       emit('status');
     }
   }
   async function resume() {
-    let has = false;
-    try { has = !!localStorage.getItem(TOKENS); } catch (e) { /* ignore */ }
-    if (has || location.search.includes('auth_callback')) await connect(null);
+    let has = false, llt = null;
+    try { has = !!localStorage.getItem(TOKENS); llt = JSON.parse(localStorage.getItem(LLT) || 'null'); } catch (e) { /* ignore */ }
+    if (llt && llt.url && llt.token && !location.search.includes('auth_callback')) await connect(llt.url, llt.token);
+    else if (has || location.search.includes('auth_callback')) await connect(null);
   }
   function disconnect() {
-    try { localStorage.removeItem(TOKENS); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(TOKENS); localStorage.removeItem(LLT); } catch (e) { /* ignore */ }
     if (state.conn) state.conn.close();
     state.conn = null; state.status = 'off'; sig = ''; state.all = { light: [], media_player: [], tts: [] }; emit('status');
   }

@@ -324,7 +324,12 @@
         <p class="small muted">${t('haLogin')}</p>
         ${s.status === 'on' ? `<p>${st} <small class="muted">${esc(s.url || '')}</small></p><button class="btn sm ghost" data-act="haOff">${t('disconnect')}</button>` : `
           <input class="in" id="haUrl" placeholder="https://home-assistant.example" value="${esc(store.get('rb.haUrl', ''))}">
-          <button class="btn primary block" data-act="haConnect">${t('connect')}</button><p class="small">${st}</p>`}
+          <button class="btn primary block" data-act="haConnect">${t('connect')}</button>
+          <details class="tokbox" ${ui.tok ? 'open' : ''}><summary>${t('tokOr')}</summary>
+            <p class="small muted">${t('tokHint')}</p>
+            <input class="in" id="haToken" type="password" autocomplete="off" spellcheck="false" placeholder="${t('tokPh')}" value="${esc(ui.tok || '')}">
+            <button class="btn block" data-act="haToken">${t('tokBtn')}</button></details>
+          <p class="small">${st}</p>`}
       </div>
       ${s.status === 'on' ? `
         <div class="panel"><h3>${t('announcements')}</h3>
@@ -753,7 +758,12 @@
       render(); scrollTo(0, 0);
     },
     haConnect() { const u = document.getElementById('haUrl').value.trim(); store.set('rb.haUrl', u); HA.connect(u); },
-    haOff() { HA.disconnect(); },
+    haToken() {
+      const u = document.getElementById('haUrl').value.trim(), k = document.getElementById('haToken').value.trim();
+      if (!u || !k) { toast(t('tokMissing')); return; }
+      store.set('rb.haUrl', u); ui.tok = k; HA.connect(u, k).then(() => { if (HA.state.status === 'on') ui.tok = ''; });
+    },
+    haOff() { ui.tok = ''; HA.disconnect(); },
     lightsBack() { HA.restore(); toast(t('lightsReset')); },
     haTest() { HA.say(t('aTest')); if (HA.lightsReady()) { HA.mood('play'); setTimeout(() => HA.explode(), 1500); setTimeout(() => HA.restore(), 4500); } toast(t('testRun')); },
     haVolReset() { HA.state.volume = null; HA.save(); render(); }
