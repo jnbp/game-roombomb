@@ -192,8 +192,8 @@
   }
 
   /* ---------- card visual ---------- */
-  function cardHtml(p, name) {
-    return `<div class="rcard ${teamCls(p.team)}">
+  function cardHtml(p, name, fresh) {
+    return `<div class="rcard ${teamCls(p.team)}${fresh ? ' fresh' : ''}"><div class="rc-scan"></div>
       <div class="rc-top"><span>${RR.TEAM_EMO[p.team]} ${p.team === 'purple' ? '????' : t('team') + ' ' + RR.TEAM_NAME[p.team]}</span>${name ? `<span>${esc(name)}</span>` : ''}</div>
       <div class="rc-icon">${p.role.icon}</div>
       <div class="rc-you">${t('youAre')}</div>
@@ -229,7 +229,7 @@
   }
 
   function logo(small) {
-    return `<div class="logo ${small ? 'sm' : ''}"><div class="bomb"><span class="fuse"></span><span class="spark"></span></div><div><div class="lt">ROOM BOMB</div>${small ? '' : `<div class="ls">${t('tagline')}</div>`}</div></div>`;
+    return `<div class="logo ${small ? 'sm' : ''}"><div class="dev" aria-hidden="true"><b>00</b><i><span></span></i></div><div><div class="lt">ROOM BOMB</div>${small ? '' : `<div class="ls">${t('tagline')}</div>`}</div></div>`;
   }
 
   function vHome() {
@@ -397,9 +397,9 @@
         <div class="topbar"><button class="btn sm ghost" data-act="back">${t('back')}</button><b>${esc(name)}</b><span></span></div>
         <p class="small muted">${t('onlyLook', { n: esc(name) })}</p>
         <div class="holdwrap ${ui.hold ? 'show' : ''}">
-          <div class="flip"><div class="front"><div class="cover">🂠<span>${t('holdToReveal')}</span></div></div><div class="back">${cardHtml(p, setup.useNames ? name : '')}</div></div>
+          <div class="flip"><div class="front"><div class="cover">🂠<span>${t('holdToReveal')}</span></div></div><div class="back" id="holdBack"></div></div>
           <button class="holdbtn" id="hold">${t('hold')}</button>
-          <p class="holdhow">${esc(RR.howOf(p.role))}</p>
+          <p class="holdhow" id="holdHow"></p>
         </div>
         <button class="btn primary huge" data-act="seen" data-how="here">${t('seenBtn')}</button>
       </div>`;
@@ -426,27 +426,34 @@
     }
     const deck = (o.d || []).map(fromCode).filter(Boolean).map(x => x.key);
     const rounds = RR.rounds(o.n, !!o.f);
-    const open = ui.coverOpen;
+    const open = ui.coverOpen, en = I.lang === 'en';
+    const mins = rounds.map(r => t('min', { m: r[0] })).join(', '), hs = rounds.map(r => r[1]).join('/');
+    const showIntro = !open && (ui.intro !== null && ui.intro !== undefined ? true : !store.get('rb.knows', false));
+    const st = Math.min(2, ui.intro || 0);
+    const intro = [[t('i1t'), t('i1d', { n: o.n })], [t('i2t'), t('i2d', { c: o.n >= 11 ? t('i2c') : '' })], [t('i3t'), t('i3d', { r: rounds.length, mins, hs })]][st];
+    let main;
+    if (open) {
+      main = `<div class="cardhead"><span class="label">${t('yourRole')}</span><button class="btn sm" data-act="cover">${t('hideCard')}</button></div>
+        ${cardHtml(p, o.nm, ui.fresh)}
+        <div class="sec"><span class="label">${t('howLabel')}</span><p>${esc(RR.howOf(p.role))}</p></div>
+        ${p.role.id === 'gambler' ? gamblerBox(o, no) : ''}
+        <div class="showrow">${o.n >= 11 ? `<button class="btn" data-act="showColor">${t('showTeamS')}</button>` : ''}<button class="btn primary" data-act="showCard">${t('showCardS')}</button></div>
+        ${o.n >= 11 ? '' : `<p class="small muted">${t('colorOnly11')}</p>`}`;
+    } else if (showIntro) {
+      main = `<div class="intro"><div class="dots">${[0, 1, 2].map(i => `<span class="${i === st ? 'on' : ''}"></span>`).join('')}<small>${t('stepOf', { n: st + 1 })}</small></div>
+        <div class="step"><h2>${intro[0]}</h2><p>${intro[1]}</p></div>
+        <button class="btn primary huge" data-act="intro" data-d="1">${st < 2 ? t('iNext') : t('iDone')}</button>
+        ${st < 2 ? `<button class="btn ghost block" data-act="intro" data-d="skip">${t('iKnow')}</button>` : ''}</div>`;
+    } else {
+      main = `<div class="ready"><h2>${t('readyT')}</h2><p>${t('readyD')}</p>
+        <div class="lever" id="lever"><div class="lv-fill"></div><div class="lv-txt">${t('lever')}</div>
+          <button class="knob" id="knob" aria-label="${t('leverKey')}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button></div>
+        <button class="btn ghost block" data-act="intro" data-d="again">${t('iAgain')}</button></div>`;
+    }
     return `<div class="screen">
       <div class="row between">${logo(true)}${langBtn()}</div>
-      ${o.v === 2 ? `<div class="gamebar"><button class="btn sm" data-act="cg" data-d="-1" ${no <= 1 ? 'disabled' : ''}>◀</button><b>${I.lang === 'en' ? 'Game' : 'Spiel'} ${no}</b><span class="code">${checkCode(o.s, no)}</span><button class="btn sm primary" data-act="cg" data-d="1">${I.lang === 'en' ? 'Next game ▶' : 'Nächstes Spiel ▶'}</button></div>` : ''}
-      <div class="tapwrap ${open && !ui.anim ? 'show' : ''}" data-act="cover">
-        <div class="flip"><div class="front"><div class="cover">🂠<span>${t('tapToSee')}<br><small>${t('noPeek')}</small></span></div></div>
-        <div class="back">${open ? cardHtml(p, o.nm) : ''}</div></div>
-      </div>
-      <p class="small muted center">${t('tapAgain')}</p>
-      <div class="panel"><h3>🎴 ${t('yourRole')}</h3>
-        ${open ? `<p>${esc(RR.howOf(p.role))}</p><p><b>${t('goal')}:</b> ${esc(RR.goalOf(p))}</p>` : `<p class="muted">${t('revealFirst')}</p>`}
-      </div>
-      ${open && p.role.id === 'gambler' ? gamblerBox(o, no) : ''}
-      <div class="panel"><h3>${t('showTitle')}</h3>
-        <div class="row gap"><button class="btn" data-act="showCard">${t('showCard')}</button>${o.n >= 11 ? `<button class="btn" data-act="showColor">${t('showColor')}</button>` : ''}</div>
-        ${o.n >= 11 ? '' : `<p class="small muted">${t('colorOnly11')}</p>`}
-      </div>
-      <div class="panel"><h3>${t('firstTime')}</h3>
-        <p>${t('firstText', { n: o.n, r: rounds.length, mins: rounds.map(r => t('min', { m: r[0] })).join(', '), hs: rounds.map(r => r[1]).join('/') })}</p>
-        <p>${t('firstGoal')}</p>
-      </div>
+      ${o.v === 2 ? `<div class="gamebar"><button class="btn sm" data-act="cg" data-d="-1" ${no <= 1 ? 'disabled' : ''} aria-label="${t('prevGame')}">◀</button><div class="gb-mid"><b>${t('gameN', { n: no })}</b><span class="code">${checkCode(o.s, no)}</span></div><button class="btn sm primary" data-act="cg" data-d="1">${t('nextGame')}</button></div>` : ''}
+      ${main}
       <details class="panel"><summary><h3>${t('allRules')}</h3></summary>${rulesBlock(o.n, !!o.f, deck)}</details>
       <details class="panel"><summary><h3>${t('rolesIn', { n: deck.length })}</h3></summary>${deck.map(k => roleRow(RR.parse(k))).join('')}</details>
       <p class="foot">${t('keepOpen')}</p>
@@ -497,6 +504,7 @@
   const isLast = () => game.round === plan().length - 1;
   const left = () => game.phase === 'running' ? (game.pausedLeft !== null ? game.pausedLeft : Math.max(0, game.endAt - Date.now())) : 0;
   const fmt = ms => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const fmtLed = ms => fmt(ms).padStart(5, '0');
 
   function startRound() {
     const [m] = plan()[game.round];
@@ -516,9 +524,9 @@
   function tick() {
     if (!game || game.view !== 'game' || game.phase !== 'running') return;
     const ms = left();
-    const el = document.getElementById('clock'); if (el) el.textContent = fmt(ms);
-    const ring = document.getElementById('ring');
-    if (ring) { const tot = plan()[game.round][0] * 60000; ring.style.setProperty('--p', (1 - ms / tot) * 100); ring.classList.toggle('hot', ms <= 30000); }
+    const el = document.getElementById('clock'); if (el) el.textContent = fmtLed(ms);
+    const ring = document.getElementById('ring'), bar = document.getElementById('bar');
+    if (ring) { const tot = plan()[game.round][0] * 60000; if (bar) bar.style.width = (ms / tot) * 100 + '%'; ring.classList.toggle('hot', ms <= 30000 && game.pausedLeft === null); }
     if (game.pausedLeft !== null) return;
     const s = Math.ceil(ms / 1000), once = (k, fn) => { if (!game.said[k]) { game.said[k] = 1; saveGame(); fn(); } };
     const m = plan()[game.round][0];
@@ -538,20 +546,20 @@
   }
   function vGame() {
     const g = game, pl = plan(), [m, h] = pl[g.round];
-    const rnd = `<div class="rdots">${pl.map((r, i) => `<span class="${i < g.round ? 'past' : i === g.round ? 'now' : ''}">${i + 1}</span>`).join('')}</div>`;
+    const rnd = `<div class="rdots" aria-label="${t('round', { n: g.round + 1 })}">${pl.map((r, i) => `<span class="${i < g.round ? 'past' : i === g.round ? 'now' : ''}">${i + 1}</span>`).join('')}</div>`;
+    const rlist = `<div class="rlist">${pl.map((r, i) => `<div class="${i < g.round ? 'past' : i === g.round ? 'now' : ''}"><span>${i === g.round && g.phase === 'running' ? '<span class="ledot"></span>' : ''}${t('round', { n: i + 1 })}</span><span>${t('min', { m: r[0] })} · ${hostN(r[1])}</span></div>`).join('')}</div>`;
     let body = '';
     if (g.phase === 'ready') {
-      body = `<div class="center"><div class="bigemo">⏱️</div><h2>${t('roundMin', { n: g.round + 1, m })}</h2>
-        <p class="muted">${t('atEnd', { h: hostN(h) })}</p></div>
-        <button class="btn primary huge" data-act="start">${t('startRound', { n: g.round + 1 })}</button>`;
+      body = `<div class="ledbox"><div class="led dim">${fmtLed(m * 60000)}</div><div class="ledsub">${t('round', { n: g.round + 1 })} · ${t('leds', { h: hostN(h) })}</div></div>
+        <button class="btn primary huge" data-act="start">${t('startRound', { n: g.round + 1 })}</button>${rlist}`;
     } else if (g.phase === 'running') {
       const ms = left();
-      body = `<div class="ringwrap"><div class="ring" id="ring" style="--p:${(1 - ms / (m * 60000)) * 100}"><div><div class="clock" id="clock">${fmt(ms)}</div><small>${t('round', { n: g.round + 1 })} · ${hostN(h)}</small></div></div></div>
+      body = `<div class="ledbox ${ms <= 30000 && g.pausedLeft === null ? 'hot' : ''}" id="ring"><div class="led" id="clock">${fmtLed(ms)}</div><div class="ledsub">${t('round', { n: g.round + 1 })} · ${t('leds', { h: hostN(h) })}</div><div class="bar"><i id="bar" style="width:${(ms / (m * 60000)) * 100}%"></i></div></div>
         <div class="row gap">
           <button class="btn block" data-act="pause">${g.pausedLeft !== null ? t('resumeT') : t('pause')}</button>
           <button class="btn block" data-act="plus">+30 s</button>
           <button class="btn block" data-act="skip">${t('skip')}</button>
-        </div>`;
+        </div>${rlist}`;
     } else {
       const last = isLast();
       const steps = [
@@ -560,8 +568,8 @@
         { id: 'exchange', t: t('st3'), d: last ? t('st3dLast') : t('st3d'), btn: last ? t('st3bLast') : t('st3b', { n: g.round + 2 }) }
       ];
       const idx = steps.findIndex(s => s.id === g.phase);
-      body = `<div class="center"><div class="bigemo shake">🚨</div><h2>${t('timeUp')}</h2></div>
-        <div class="steplist">${steps.map((s, i) => `<div class="stp ${i < idx ? 'ok' : i === idx ? 'now' : ''}"><b>${i < idx ? '✅' : i === idx ? '👉' : '⏳'} ${s.t}</b>${i === idx ? `<p>${s.d}</p><button class="btn primary block" data-act="stepOk">${s.btn}</button>` : ''}</div>`).join('')}</div>`;
+      body = `<div class="ledbox done"><div class="led">00:00</div><div class="ledsub">${t('timeUp')}</div></div>
+        <div class="steplist">${steps.map((s, i) => `<div class="stp ${i < idx ? 'ok' : i === idx ? 'now' : ''}"><b><span class="num">${i < idx ? '✓' : '0' + (i + 1)}</span> ${s.t}</b>${i === idx ? `<p>${s.d}</p><button class="btn primary block" data-act="stepOk">${s.btn}</button>` : ''}</div>`).join('')}</div>`;
     }
     return `<div class="screen">
       <div class="topbar"><button class="btn sm ghost" data-act="home">⌂</button>${rnd}<button class="btn sm ghost" data-act="menu">⋯</button></div>
@@ -616,7 +624,7 @@
     if (g.result) {
       const R = g.result;
       const txt = { red: ['💥', t('redWin'), t('redWinT')], blue: ['🛡️', t('blueWin'), t('blueWinT')], none: ['🤷', t('noWin'), t('noWinT')] }[R];
-      body = `<div class="result r-${R}"><div class="bigemo">${txt[0]}</div><h1>${txt[1]}</h1><p>${txt[2]}</p></div>
+      body = `${ui.blast ? '<div class="blast"></div>' : ''}<div class="result r-${R}"><div class="bigemo">${txt[0]}</div><h1>${txt[1]}</h1><p>${txt[2]}</p></div>
         ${greys.length ? `<div class="panel"><h3>${t('others')}</h3><p class="small muted">${t('othersHint')}</p>${greys.map(p => `<label class="echk"><input type="checkbox"><span>${p.role.icon} <b>${esc(RN(p.role))}</b><small>${esc(RR.goalOf(p))}</small></span></label>`).join('')}</div>` : ''}
         ${extra.length ? `<div class="panel">${extra.join('<br>')}</div>` : ''}
         <button class="btn primary huge" data-act="again">${t('again')}</button>
@@ -637,7 +645,7 @@
             <div class="row gap"><button class="btn huge red" data-act="same" data-v="1" ${qs.some(([k]) => g.ans[k] === undefined) ? 'disabled' : ''}>${t('together')}</button><button class="btn huge blue" data-act="same" data-v="0" ${qs.some(([k]) => g.ans[k] === undefined) ? 'disabled' : ''}>${t('apart')}</button></div>
           </div>`}`;
     }
-    return `<div class="screen">
+    return `<div class="screen ${ui.blast ? 'quake' : ''}">
       <div class="topbar"><button class="btn sm ghost" data-act="home">⌂</button><b>${t('reveal')}</b><span></span></div>
       <div class="saybar"><div id="announce" class="announce" data-act="repeat">${g.lastSay ? '📣 ' + esc(g.lastSay) : ''}</div>${g.lastSay ? `<button class="btn sm" data-act="repeat">🔁 ${I.lang === 'en' ? 'Repeat' : 'Wiederholen'}</button>` : ''}</div>
       ${body}
@@ -653,7 +661,7 @@
   }
   function finish(res) {
     game.result = res; game.view = 'end'; saveGame(); view = 'end'; keepAwake(false);
-    if (res === 'red') { announce(t('aRed')); boom(); HA.explode(); }
+    if (res === 'red') { announce(t('aRed')); boom(); HA.explode(); ui.blast = true; setTimeout(() => { ui.blast = false; }, 1700); }
     else if (res === 'blue') { announce(t('aBlue')); beep(880, 300); HA.mood('blue'); }
     else { announce(t('aNone')); HA.mood('none'); }
     render();
@@ -729,13 +737,15 @@
     again() { HA.restore(); if (game.seed) startDeal(true); else startDeal(); },
     newSetup() { HA.restore(); game = null; store.set('rb.game', null); view = 'home'; render(); },
     cover() {
-      if (!ui.coverOpen) {   // render the card face first (it is not in the page while hidden), then flip
-        ui.coverOpen = true; ui.anim = true; render();
-        requestAnimationFrame(() => requestAnimationFrame(() => { ui.anim = false; const w = document.querySelector('.tapwrap'); if (w) w.classList.add('show'); }));
-      } else {
-        ui.coverOpen = false; const w = document.querySelector('.tapwrap'); if (w) w.classList.remove('show');
-        setTimeout(() => { if (view === 'card' && !ui.coverOpen) render(); }, 560);
-      }
+      if (!ui.coverOpen) { ui.coverOpen = true; ui.fresh = true; ui.intro = null; render(); scrollTo(0, 0); setTimeout(() => { ui.fresh = false; }, 2000); }
+      else { ui.coverOpen = false; ui.fresh = false; ui.overlay = null; render(); scrollTo(0, 0); }
+    },
+    intro(el) {
+      const d = el.dataset.d;
+      if (d === 'again') ui.intro = 0;
+      else if (d === 'skip' || (ui.intro || 0) >= 2) { store.set('rb.knows', true); ui.intro = null; }
+      else ui.intro = (ui.intro || 0) + 1;
+      render(); scrollTo(0, 0);
     },
     haConnect() { const u = document.getElementById('haUrl').value.trim(); store.set('rb.haUrl', u); HA.connect(u); },
     haOff() { HA.disconnect(); },
@@ -774,9 +784,31 @@
   });
 
   function after() {
+    const lv = document.getElementById('lever'), kn = document.getElementById('knob');
+    if (lv && kn) {
+      let x0 = null, dx = 0;
+      const max = () => lv.clientWidth - kn.offsetWidth - 12;
+      const paint = () => { kn.style.transform = `translateX(${dx}px)`; lv.querySelector('.lv-fill').style.width = (dx + kn.offsetWidth / 2 + 6) + 'px'; };
+      kn.addEventListener('pointerdown', e => { e.preventDefault(); x0 = e.clientX - dx; kn.classList.remove('back'); lv.classList.add('drag'); try { kn.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } });
+      kn.addEventListener('pointermove', e => { if (x0 === null) return; dx = Math.max(0, Math.min(max(), e.clientX - x0)); paint(); });
+      const up = () => {
+        if (x0 === null) return; x0 = null; lv.classList.remove('drag');
+        if (dx >= max() * 0.85) { dx = max(); paint(); if (navigator.vibrate) navigator.vibrate(30); setTimeout(() => ACT.cover(), 120); }
+        else { kn.classList.add('back'); dx = 0; paint(); if (!lv.dataset.hinted) { lv.dataset.hinted = 1; toast(t('readyD')); } }
+      };
+      kn.addEventListener('pointerup', up); kn.addEventListener('pointercancel', up);
+      kn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ACT.cover(); } });
+      kn.addEventListener('contextmenu', e => e.preventDefault());
+    }
     const h = document.getElementById('hold');
     if (h) {
-      const set = v => { ui.hold = v; const w = document.querySelector('.holdwrap'); if (w) w.classList.toggle('show', v); };
+      const set = v => {
+        ui.hold = v; const w = document.querySelector('.holdwrap'); if (!w) return;
+        const g = game, p = RR.parse(g.cards[g.cur]), bk = document.getElementById('holdBack'), hw = document.getElementById('holdHow');
+        if (v) { bk.innerHTML = cardHtml(p, setup.useNames ? playerName(g.cur) : ''); hw.textContent = RR.howOf(p.role); }
+        else setTimeout(() => { if (!ui.hold) { bk.innerHTML = ''; hw.textContent = ''; } }, 560);
+        w.classList.toggle('show', v);
+      };
       ['pointerdown'].forEach(ev => h.addEventListener(ev, e => { e.preventDefault(); set(true); }));
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => h.addEventListener(ev, () => set(false)));
       h.addEventListener('contextmenu', e => e.preventDefault());
@@ -784,7 +816,7 @@
   }
 
   HA.onChange(() => { if (view === 'ha' || view === 'home') { const a = document.activeElement; if (!(a && a.dataset && a.dataset.filter)) render(); } });
-  window.addEventListener('hashchange', () => { if (location.hash.startsWith('#c=')) { view = 'card'; ui.coverOpen = false; ui.overlay = null; cardLang(); render(); } });
+  window.addEventListener('hashchange', () => { if (location.hash.startsWith('#c=')) { view = 'card'; ui.coverOpen = false; ui.overlay = null; ui.intro = null; cardLang(); render(); } });
   /** Player page language: own choice on this phone, otherwise the host's language from the link. */
   function cardLang() { const o = unb64(location.hash.slice(3)) || {}; applyLang(store.get('rb.cardLang', null) || o.l || setup.lang); }
   if (view === 'card') cardLang();
