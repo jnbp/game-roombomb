@@ -405,7 +405,7 @@
       </div>`;
     }
     return `<div class="screen center">
-      <div class="topbar"><button class="btn sm ghost" data-act="back">${t('back')}</button><b>${esc(name)}</b><span></span></div>
+      <div class="topbar"><button class="btn sm ghost" data-act="back">${t('back')}</button><b>${esc(name)}</b><span class="muted mono">${g.done.filter(Boolean).length + (g.done[i] ? 0 : 1)}/${g.n}</span></div>
       <div class="bigemo">🎴</div>
       <h2>${t('howSee')}</h2>
       <button class="btn primary huge" data-act="sheet" data-s="qr">${t('qrBtn')}</button>
@@ -709,7 +709,12 @@
     pick(el) { game.cur = +el.dataset.i; ui.sheet = null; ui.hold = false; saveGame(); render(); },
     sheet(el) { ui.sheet = el.dataset.s; render(); if (ui.sheet === 'qr') drawQr(cardLink(game.cur)); },
     back() { if (ui.sheet) ui.sheet = null; else game.cur = null; saveGame(); render(); },
-    seen(el) { game.done[game.cur] = true; game.how[game.cur] = el.dataset.how; game.cur = null; ui.sheet = null; saveGame(); render(); },
+    seen(el) {
+      const g = game; if (g.cur === null) return; g.done[g.cur] = true; g.how[g.cur] = el.dataset.how;
+      let nx = null; for (let k = 1; k <= g.n; k++) { const j = (g.cur + k) % g.n; if (!g.done[j]) { nx = j; break; } }
+      g.cur = nx; ui.sheet = null; ui.hold = false; saveGame(); render(); scrollTo(0, 0);
+      if (nx !== null) toast(t('passTo', { n: playerName(nx) }));
+    },
     toRooms() { game.view = 'rooms'; saveGame(); view = 'rooms'; render(); scrollTo(0, 0); },
     reroll() { game.rooms = null; saveGame(); render(); },
     toGame() { game.view = 'game'; saveGame(); view = 'game'; render(); },
